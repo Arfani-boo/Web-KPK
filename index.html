@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Find Your KPK</title>
+<style>
+  body {
+    font-family: Arial, sans-serif;
+    margin: 0; padding: 20px;
+    background: #f0f9ff url('https://cdn.pixabay.com/photo/2017/09/05/23/47/mathematics-2720948_1280.png') repeat;
+    background-size: 200px;
+    position: relative;
+  }
+  h1 { text-align: center; }
+
+  /* hiasan bambu */
+  .bamboo {
+    position: fixed;
+    top: 0; bottom: 0;
+    width: 80px;
+    background: url('https://cdn.pixabay.com/photo/2013/07/12/18/39/bamboo-153844_1280.png') repeat-y;
+    background-size: contain;
+    z-index: -1;
+  }
+  .bamboo.left { left: 0; }
+  .bamboo.right { right: 0; }
+
+  .controls{text-align:center; margin:20px 0;}
+  .controls button{
+    padding:8px 14px; margin:0 6px;
+    border:none; border-radius:6px;
+    cursor:pointer; background:#0f172a; color:#fff;
+  }
+
+  .grid-wrapper{display:flex; flex-direction:column; gap:12px; max-width:700px; margin:0 auto;}
+  .row{display:flex; gap:6px; flex-wrap:wrap;}
+  .row-label{width:90px; font-weight:bold;}
+  .cell{
+    width:40px; height:40px; line-height:40px; text-align:center;
+    border:1px solid #f71174; border-radius:6px; background:#fff0f5;
+    cursor:not-allowed; user-select:none;
+    transition:all .15s;
+  }
+  .cell.active{cursor:pointer;}
+  .cell.selected{background:#f71174; color:#fff;}
+  .row.dimmed { opacity: 0.3; }
+  .row.highlight { opacity: 1; font-weight: bold; }
+
+  .result{text-align:center; margin-top:18px; font-weight:bold;}
+
+  /* efek kerlip */
+  @keyframes blink {
+    0% { background:#f71174; color:#fff; }
+    50% { background:#fff0f5; color:#f71174; }
+    100% { background:#f71174; color:#fff; }
+  }
+  .blink { animation: blink 0.8s linear 2; }
+
+  /* bubble terbang */
+  @keyframes flyUp {
+    0% { transform: translateY(0) scale(1); opacity:1; }
+    100% { transform: translateY(-200px) scale(1.5); opacity:0; }
+  }
+  @keyframes flyBack {
+    0% { transform: translateY(-200px) scale(1.5); opacity:0; }
+    100% { transform: translateY(0) scale(1); opacity:1; }
+  }
+  .fly { animation: flyUp 2s forwards; }
+  .fly-back { animation: flyBack 2s forwards; }
+
+  /* confetti */
+  .confetti{
+    position:fixed; width:10px; height:14px; opacity:0.95; z-index:9999;
+    animation: fall linear forwards;
+    border-radius:2px;
+  }
+  @keyframes fall{ to { transform: translateY(110vh) rotate(720deg); } }
+
+  /* fireworks */
+  .firework {
+    position: fixed;
+    width: 6px; height: 6px;
+    background: transparent;
+    border-radius: 50%;
+    animation: explode 0.8s ease-out forwards;
+    pointer-events:none;
+    z-index:9999;
+  }
+  @keyframes explode {
+    0% { transform: scale(1); opacity:1; }
+    100% { transform: scale(20); opacity:0; }
+  }
+
+  /* alert */
+  .alertBox {
+    position: fixed;
+    top: 20px; left: 50%; transform: translateX(-50%);
+    background: #f44336; color: #ad1664;
+    padding: 12px 20px;
+    border-radius: 6px;
+    font-weight: bold;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.2);
+    opacity: 0;
+    pointer-events: none;
+    z-index: 10000;
+    animation: fadeInOut 2s ease forwards;
+  }
+  @keyframes fadeInOut {
+    0% { opacity: 0; transform: translate(-50%, -20px);}
+    15% { opacity: 1; transform: translate(-50%, 0);}
+    85% { opacity: 1; transform: translate(-50%, 0);}
+    100% { opacity: 0; transform: translate(-50%, -20px);}
+  }
+</style>
+</head>
+<body>
+  <!-- bambu kiri kanan -->
+  <div class="bamboo left"></div>
+  <div class="bamboo right"></div>
+
+  <h1>Mencari KPK dengan DAKOTA (Dakon Matematika)</h1>
+  <div class="controls">
+    <button id="btnReset">Soal Baru</button>
+    <input id="answerInput" type="number" placeholder="Jawaban KPK">
+    <button id="btnCheck">Cek Jawaban</button>
+  </div>
+
+  <h3 id="soalText" style="text-align:center">Soal: —</h3>
+
+  <div id="gridWrapper" class="grid-wrapper"></div>
+
+  <div id="result" class="result"></div>
+
+  <!-- suara -->
+  <audio id="soundBenar" src="sound/BENAR SOUND.ogg"></audio>
+  <audio id="soundSalah" src="sound/SALAH SOUND.ogg"></audio>
+
+<script>
+function gcd(a,b){while(b){[a,b]=[b,a%b]} return a}
+function lcm(a,b){return a*b/gcd(a,b)}
+function lcmArray(arr){return arr.reduce((x,y)=>lcm(x,y))}
+
+let bilangan = [];
+let correctKPK = null;
+
+const soalText = document.getElementById("soalText");
+const gridWrapper = document.getElementById("gridWrapper");
+const resultEl = document.getElementById("result");
+const answerInput = document.getElementById("answerInput");
+const btnReset = document.getElementById("btnReset");
+const btnCheck = document.getElementById("btnCheck");
+
+const soundBenar = document.getElementById("soundBenar");
+const soundSalah = document.getElementById("soundSalah");
+
+function buildGrid(){
+  gridWrapper.innerHTML="";
+  for(let n=2; n<=10; n++){
+    const rowDiv=document.createElement("div");
+    rowDiv.className="row";
+    if(bilangan.includes(n)) rowDiv.classList.add("highlight");
+    else rowDiv.classList.add("dimmed");
+
+    const label=document.createElement("div");
+    label.className="row-label";
+    label.textContent=n+":";
+    rowDiv.appendChild(label);
+
+    for(let k=1; k<=10; k++){
+      const val=n*k;
+      const cell=document.createElement("div");
+      cell.className="cell";
+      cell.textContent=val;
+      if(bilangan.includes(n)){
+        cell.classList.add("active");
+        cell.addEventListener("click",()=>{
+          if(val===correctKPK){
+            cell.style.background="#9c27b0"; // ungu
+            cell.classList.add("blink","fly");
+            setTimeout(()=>{
+              cell.classList.remove("fly");
+              cell.classList.add("fly-back");
+            },2000);
+            setTimeout(()=>{
+              cell.classList.remove("fly-back");
+            },4000);
+          } else {
+            cell.classList.toggle("selected");
+          }
+        });
+      }
+      rowDiv.appendChild(cell);
+    }
+    gridWrapper.appendChild(rowDiv);
+  }
+}
+
+function randomSoal(){
+  const jumlah = Math.random()<0.5?2:3;
+  bilangan=[];
+  while(bilangan.length<jumlah){
+    let r=Math.floor(Math.random()*9)+2;
+    if(!bilangan.includes(r)) bilangan.push(r);
+  }
+  correctKPK=lcmArray(bilangan);
+  soalText.textContent=`Soal: Carilah KPK dari ${bilangan.join(", ")}`;
+  resultEl.textContent="";
+  answerInput.value="";
+  buildGrid();
+}
+
+function showAlert(msg){
+  const alert=document.createElement("div");
+  alert.className="alertBox";
+  alert.textContent=msg;
+  document.body.appendChild(alert);
+  setTimeout(()=>alert.remove(),2000);
+}
+
+function checkAnswer(){
+  const v=parseInt(answerInput.value);
+  if(!Number.isFinite(v)){
+    showAlert("Isi jawaban angka dulu!");
+    return;
+  }
+  if(v===correctKPK){
+    resultEl.textContent=`Benar! 🎉 KPK(${bilangan.join(", ")}) = ${correctKPK}`;
+    resultEl.style.color="green";
+    soundBenar.play();
+    triggerConfetti();
+    triggerFireworks();
+  } else {
+    resultEl.textContent=`Jawaban salah. Coba lagi!`;
+    resultEl.style.color="red";
+    showAlert("Jawaban Salah ❌");
+    soundSalah.play();
+  }
+}
+
+function triggerConfetti(){
+  const colors = ['#ef4444','#f97316','#f59e0b','#10b981','#3b82f6','#8b5cf6'];
+  const count = 80;
+  for(let i=0;i<count;i++){
+    const d = document.createElement('div');
+    d.className = 'confetti';
+    d.style.left = Math.random() * window.innerWidth + 'px';
+    d.style.background = colors[Math.floor(Math.random()*colors.length)];
+    d.style.width = (6 + Math.random()*8) + 'px';
+    d.style.height = (8 + Math.random()*12) + 'px';
+    d.style.top = (-20 - Math.random()*100) + 'px';
+    d.style.animationDuration = (2 + Math.random()*3) + 's';
+    document.body.appendChild(d);
+    setTimeout(()=> d.remove(), 4000);
+  }
+}
+
+function triggerFireworks(){
+  for(let i=0;i<5;i++){
+    setTimeout(()=>{
+      const fw = document.createElement("div");
+      fw.className="firework";
+      fw.style.left = (Math.random()*window.innerWidth)+"px";
+      fw.style.top = (Math.random()*window.innerHeight/2)+"px";
+      fw.style.background = ["#f71174","#ff9800","#4caf50","#2196f3","#9c27b0"][Math.floor(Math.random()*5)];
+      document.body.appendChild(fw);
+      setTimeout(()=>fw.remove(),800);
+    }, i*300);
+  }
+}
+
+btnReset.addEventListener("click",randomSoal);
+btnCheck.addEventListener("click",checkAnswer);
+
+randomSoal();
+</script>
+</body>
+</html>
